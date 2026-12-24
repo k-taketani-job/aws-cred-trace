@@ -1,4 +1,4 @@
-module github.com/k-taketani-job/aws-cred-trace
+module github.com/k-taketani-job/cred-origin
 
 go 1.26.12
 

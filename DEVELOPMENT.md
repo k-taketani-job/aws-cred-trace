@@ -53,4 +53,4 @@ CI builds and tests on Windows, macOS, and Linux. Formatting, vet, lint, and vul
 
 ## Release license verification
 
-CI checks the packaging script with synthetic fixtures and a real Linux build. The release workflow builds each of the six supported targets with CGO disabled and generates a respective ZIP. The package script derives the package dependency closure under the same GOOS/GOARCH settings, checks the linked module list in the built artifact, includes actual upstream license and notice files, and verifies the ZIP contents. See [release license information](RELEASE-LICENSES.md).
+Pull request CI and the release workflow build the six `cred-origin_<os>_<arch>.zip` archives with CGO disabled. Push CI also checks synthetic fixtures and a real Linux build. The packager checks linked modules and verifies upstream license and notice files and the ZIP contents. See [release license information](RELEASE-LICENSES.md).

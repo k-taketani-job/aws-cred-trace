@@ -1,6 +1,8 @@
-# aws-cred-trace
+# CredOrigin
 
-`aws-cred-trace` is a CLI that explains which AWS credentials are selected, which alternatives are not selected, and why. It reports credential sources and decisions without printing credential material.
+CredOrigin (`cred-origin`) is a CLI that explains which AWS credentials are selected, which alternatives are not selected, and why. It reports credential sources and decisions without printing credential material.
+
+CredOrigin is an independent open-source project and is not affiliated with or endorsed by AWS.
 
 ## Who it is for
 
@@ -10,52 +12,62 @@
 
 ## Project status
 
-Version 0.3.0 is available from [GitHub Releases](https://github.com/k-taketani-job/aws-cred-trace/releases).
+The latest published version is [v0.3.0](https://github.com/k-taketani-job/aws-cred-trace/releases/tag/v0.3.0), released under the former `aws-cred-trace` name.
 
 Version 0.3.0 adds one-hop AssumeRole profiles using `role_arn` and a direct `source_profile` backed by static or IAM Identity Center / SSO credentials. Nested role chains and full `credential_process` support remain deferred.
 
 ## Supported platforms
 
-`aws-cred-trace` officially supports Windows, macOS, and Linux. CLI commands, status names, reasons, exit codes, and output structure are intended to remain consistent across all three platforms. Platform-specific shell behavior is not required.
+`cred-origin` officially supports Windows, macOS, and Linux. CLI commands, status names, reasons, exit codes, and output structure are intended to remain consistent across all three platforms. Platform-specific shell behavior is not required.
 
 ## Installation
 
-Download your platform's release from [GitHub Releases](https://github.com/k-taketani-job/aws-cred-trace/releases). Starting with the next release after v0.3.0, download its platform ZIP and extract the entire archive (binary, license notices, and build information together). v0.3.0 has standalone binary assets; see [release license information](RELEASE-LICENSES.md) for the legacy packaging limitation. Run the extracted binary:
+Once a CredOrigin version is published, download its platform ZIP from [GitHub Releases](https://github.com/k-taketani-job/aws-cred-trace/releases) and extract the entire archive to keep the binary, license notices, and build information together. Run the extracted binary:
 
 ```powershell
-.\aws-cred-trace_windows_amd64.exe inspect --no-sts
+.\cred-origin_windows_amd64.exe inspect --no-sts
 ```
 
 ```console
-chmod +x aws-cred-trace_darwin_arm64
-./aws-cred-trace_darwin_arm64 inspect --no-sts
+chmod +x cred-origin_darwin_arm64
+./cred-origin_darwin_arm64 inspect --no-sts
 ```
 
 ```console
-chmod +x aws-cred-trace_linux_amd64
-./aws-cred-trace_linux_amd64 inspect --no-sts
+chmod +x cred-origin_linux_amd64
+./cred-origin_linux_amd64 inspect --no-sts
 ```
 
-Alternatively, install with Go:
+The Go install path for the first CredOrigin release will be:
 
 ```console
-go install github.com/k-taketani-job/aws-cred-trace@latest
+go install github.com/k-taketani-job/cred-origin@latest
 ```
 
-Each release includes `checksums.txt`. Verify the downloaded archive (or v0.3.0 standalone binary) with `Get-FileHash` on Windows, `shasum -a 256 -c checksums.txt` on macOS, or `sha256sum -c checksums.txt` on Linux.
+Compare the ZIP's SHA-256 with its entry in `checksums.txt`. Use `Get-FileHash` on Windows, `shasum -a 256 <zip>` on macOS, or `sha256sum <zip>` on Linux.
 
-Release artifacts also have GitHub Artifact Attestations. Verify the ZIP itself (or the v0.3.0 standalone binary) with GitHub CLI:
+Verify the CredOrigin ZIP itself with GitHub CLI:
 
 ```console
-gh attestation verify <artifact> --repo k-taketani-job/aws-cred-trace
+gh attestation verify <artifact.zip> --repo k-taketani-job/cred-origin
 ```
+
+## Migrating from aws-cred-trace
+
+Switch scripts and aliases to `cred-origin` when you install a new release. The `inspect` command, flags, and output format are unchanged. For the last release under the original name, download the original binary from [v0.3.0](https://github.com/k-taketani-job/aws-cred-trace/releases/tag/v0.3.0) or install the pinned version:
+
+```console
+go install github.com/k-taketani-job/aws-cred-trace@v0.3.0
+```
+
+Use the historical release's filenames, checksums, and provenance when verifying old binaries. See [release license information](RELEASE-LICENSES.md) before redistributing them. GitHub redirects old repository links after the rename, but the old Go path is only documented for the pinned historical version.
 
 ## Usage
 
 ```console
-aws-cred-trace inspect
-aws-cred-trace inspect --profile example-profile
-aws-cred-trace inspect --no-sts
+cred-origin inspect
+cred-origin inspect --profile example-profile
+cred-origin inspect --no-sts
 ```
 
 Example output with `--no-sts`:

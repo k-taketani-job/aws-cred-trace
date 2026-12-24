@@ -2,10 +2,10 @@
 
 ## Inputs
 
-The planned command is:
+The CredOrigin command is:
 
 ```console
-aws-cred-trace inspect [--profile NAME] [--no-sts]
+cred-origin inspect [--profile NAME] [--no-sts]
 ```
 
 v0.1 reads only:

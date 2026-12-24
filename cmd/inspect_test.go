@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/k-taketani-job/aws-cred-trace/internal/analyze"
-	"github.com/k-taketani-job/aws-cred-trace/internal/identity"
+	"github.com/k-taketani-job/cred-origin/internal/analyze"
+	"github.com/k-taketani-job/cred-origin/internal/identity"
 )
 
 func TestInspectSkipsSTS(t *testing.T) {

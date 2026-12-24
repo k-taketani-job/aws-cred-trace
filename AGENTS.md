@@ -1,8 +1,8 @@
-# aws-cred-trace Development Rules
+# CredOrigin Development Rules
 
 ## Purpose and v0.1
 
-`aws-cred-trace` is a Go CLI that explains which AWS credentials are selected and why. It uses Cobra and AWS SDK for Go v2.
+CredOrigin (`cred-origin`) is a Go CLI that explains which AWS credentials are selected and why. It uses Cobra and AWS SDK for Go v2.
 
 v0.1 covers environment credentials, `~/.aws/config`, `~/.aws/credentials`, profile resolution, `selected` / `shadowed` / `ignored` reasons, and effective identity verification with `sts:GetCallerIdentity`. Full SSO, complex AssumeRole, and full `credential_process` support are deferred.
 

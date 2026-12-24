@@ -8,7 +8,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/feature/ec2/imds"
-	"github.com/k-taketani-job/aws-cred-trace/internal/analyze"
+	"github.com/k-taketani-job/cred-origin/internal/analyze"
 )
 
 var (
