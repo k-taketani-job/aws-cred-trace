@@ -30,8 +30,10 @@ var (
 	ErrInvalidSSOConfiguration = errors.New("selected SSO profile is incomplete or invalid")
 	// ErrInvalidAssumeRoleConfiguration indicates that a role profile or its source_profile is incomplete.
 	ErrInvalidAssumeRoleConfiguration = errors.New("selected AssumeRole profile is incomplete or invalid")
-	// ErrUnsupportedAssumeRoleChain indicates that the selected profile requires more than one role hop.
-	ErrUnsupportedAssumeRoleChain = errors.New("nested or cyclic AssumeRole chains are unsupported")
+	// ErrUnsupportedAssumeRoleChain indicates a cycle or more than five role hops.
+	ErrUnsupportedAssumeRoleChain = errors.New("AssumeRole chain contains a cycle or exceeds five hops")
+	// ErrChainedRoleDuration indicates a chained request exceeds the STS session limit.
+	ErrChainedRoleDuration = errors.New("chained AssumeRole session duration must not exceed one hour")
 )
 
 // Finding is a value-free explanation of one credential source.
@@ -48,6 +50,7 @@ type Result struct {
 	ProfileSource string
 	Region        string
 	Findings      []Finding
+	RoleChain     *RoleChain
 }
 
 // Options provides inputs to credential analysis.
@@ -134,6 +137,7 @@ func Analyze(ctx context.Context, options Options) (Result, error) {
 
 	configFindings, configSelected := configFileFindings(sharedConfig, environmentSelected, credentialsSelected)
 	result.Findings = append(result.Findings, configFindings...)
+	result.RoleChain = sharedConfig.chain
 
 	if environmentSelected || credentialsSelected || configSelected {
 		return result, nil
@@ -191,6 +195,7 @@ type fileCandidate struct {
 	roleMode    string
 	unsupported string
 	region      string
+	chain       *RoleChain
 }
 
 func loadConfigFile(ctx context.Context, options Options, profile string, higherSelected bool) (fileCandidate, error) {
@@ -200,6 +205,14 @@ func loadConfigFile(ctx context.Context, options Options, profile string, higher
 	}
 	if err != nil {
 		return fileCandidate{}, errors.New("shared AWS file cannot be read")
+	}
+
+	targets, edge, err := preflightChain(options, profile, higherSelected)
+	if err != nil {
+		return fileCandidate{}, err
+	}
+	if higherSelected && edge.source != "" {
+		return fileCandidate{exists: true, profile: true, assumeRole: true, region: edge.region}, nil
 	}
 
 	var shared awsconfig.SharedConfig
@@ -258,21 +271,19 @@ func loadConfigFile(ctx context.Context, options Options, profile string, higher
 		candidate.unsupported = "assume-role-mfa"
 		return candidate, nil
 	}
-	if shared.Source.RoleARN != "" || shared.Source.SourceProfileName != "" {
-		return candidate, ErrUnsupportedAssumeRoleChain
+	chain, unsupported, err := validateRoleChain(shared, targets)
+	if err != nil || unsupported != "" {
+		candidate.unsupported = unsupported
+		return candidate, err
 	}
-	if sourceUnsupported := unsupportedType(*shared.Source); sourceUnsupported != "" {
-		candidate.unsupported = "source-profile-" + sourceUnsupported
-		return candidate, nil
-	}
-
-	if shared.Source.Credentials.HasKeys() {
-		candidate.roleSource = staticSource(ctx, options, shared.SourceProfileName)
+	candidate.chain = chain
+	if chain.Terminal.Credentials.HasKeys() {
+		candidate.roleSource = staticSource(ctx, options, chain.Terminal.Profile)
 		candidate.roleType = "static"
 		return candidate, nil
 	}
-	if sourceSSO, mode := ssoType(*shared.Source); sourceSSO {
-		if shared.Source.SSOAccountID == "" || shared.Source.SSORoleName == "" {
+	if sourceSSO, mode := ssoType(chain.Terminal); sourceSSO {
+		if chain.Terminal.SSOAccountID == "" || chain.Terminal.SSORoleName == "" {
 			return candidate, ErrInvalidSSOConfiguration
 		}
 		candidate.roleSource = "shared-config"
@@ -307,6 +318,15 @@ func loadSharedFile(ctx context.Context, path, profile string, configFile bool) 
 		return fileCandidate{}, errors.New("shared AWS file cannot be read")
 	}
 
+	if !configFile {
+		hasEdge, edgeErr := credentialsFileHasEdge(path, profile)
+		if edgeErr != nil {
+			return fileCandidate{}, edgeErr
+		}
+		if hasEdge {
+			return fileCandidate{exists: true, profile: true}, nil
+		}
+	}
 	shared, err := loadSharedConfig(ctx, path, profile, configFile)
 	if err != nil {
 		var profileNotFound awsconfig.SharedConfigProfileNotExistError
@@ -356,6 +376,8 @@ func unsupportedType(shared awsconfig.SharedConfig) string {
 		return "credential-source"
 	case shared.WebIdentityTokenFile != "":
 		return "web-identity"
+	case shared.LoginSession != "":
+		return "login-session"
 	default:
 		return ""
 	}
@@ -411,6 +433,9 @@ func configFileFindings(candidate fileCandidate, environmentSelected, credential
 			}}, false
 		}
 		roleReason := "role_arn with direct source_profile selected"
+		if candidate.chain != nil && len(candidate.chain.Hops) > 1 {
+			roleReason = fmt.Sprintf("role_arn with %d AssumeRole hops selected", len(candidate.chain.Hops))
+		}
 		sourceReason := "source_profile resolves via " + candidate.roleSource
 		if candidate.roleType == "sso" {
 			sourceReason = candidate.roleMode + " SSO source_profile selected"

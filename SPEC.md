@@ -101,7 +101,7 @@ Errors, debug output, and termination messages must not contain credential value
 ## Non-goals
 
 - SSO login, token refresh, or complete SSO resolution tracing
-- Recursive resolution of complex AssumeRole / `source_profile` chains
+- Unbounded AssumeRole / `source_profile` chains
 - Full `credential_process` execution and tracing
 - Detailed Web Identity, ECS, or EC2 Instance Metadata analysis
 - Creating, updating, storing, or repairing credentials
@@ -121,7 +121,7 @@ v0.3.0 supports one AssumeRole hop when the selected profile contains both `role
 
 The existing profile selection and environment precedence rules remain unchanged. A supported higher-precedence environment or shared-credentials candidate shadows the role profile. With explicit `--profile`, environment credentials remain ignored. Actual source credential retrieval and `sts:AssumeRole` are delegated to AWS SDK for Go v2 only when identity verification is enabled; EC2 IMDS is explicitly disabled and SDK errors are sanitized.
 
-Only a direct source profile is supported. Nested and cyclic role chains, `credential_source`, MFA prompting, Web Identity, `credential_process`, ECS credentials, and EC2 Instance Metadata credentials are rejected without executing an external provider. With `--no-sts`, analysis remains local: it does not retrieve source credentials, refresh SSO, request SSO role credentials, call AssumeRole or GetCallerIdentity, start a browser or subprocess, or access metadata endpoints.
+v0.3.0 supports only a direct source profile. With `--no-sts`, analysis remains local: it does not retrieve source credentials, refresh SSO, request SSO role credentials, call AssumeRole or GetCallerIdentity, start a browser or subprocess, or access metadata endpoints.
 
 Example local analysis:
 
@@ -138,3 +138,11 @@ IDENTITY_VERIFICATION
 STATUS   skipped
 REASON   STS verification disabled
 ```
+
+## v0.4.0 Bounded AssumeRole chains
+
+Analyze up to five `role_arn` / `source_profile` hops from the selected profile. Chains must end in complete shared static credentials or a supported modern or legacy SSO profile. A higher-precedence credential source shadows the chain without walking it. Cycles, missing profiles, and a sixth hop fail before provider construction. The one-hour STS duration limit applies to chained requests.
+
+The existing one-hop output is retained. Multi-hop output adds a hop count to the `assume-role` reason and uses `source-profile` to describe the initial static or SSO source. Errors and findings omit profile names, role ARNs, credential values, and token-cache contents. Failed SSO sessions require explicit login.
+
+Online verification uses the validated profile chain and assumes the roles in source-to-target order. `credential_source`, MFA, Web Identity, `credential_process`, AWS login sessions, and ECS/EC2 metadata remain unsupported. `--no-sts` skips provider construction and all credential and network activity.

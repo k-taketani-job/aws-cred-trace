@@ -96,7 +96,9 @@ func TestInspectNoSTSSkipsAllAssumeRoleCredentialActivity(t *testing.T) {
 	root := t.TempDir()
 	configPath := filepath.Join(root, "config")
 	config := "[profile role]\nrole_arn = example-role\nsource_profile = source\n" +
-		"[profile source]\naws_access_key_id = example-access-key\naws_secret_access_key = example-secret-key\n"
+		"[profile source]\nrole_arn = intermediate-role\nsource_profile = terminal\n" +
+		"[profile terminal]\nsso_session = example-session\nsso_account_id = example-account\nsso_role_name = example-sso-role\n" +
+		"[sso-session example-session]\nsso_start_url = https://example.invalid/start\nsso_region = us-east-1\n"
 	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
@@ -124,9 +126,14 @@ func TestInspectNoSTSSkipsAllAssumeRoleCredentialActivity(t *testing.T) {
 	if called {
 		t.Fatal("credential construction, AssumeRole, or STS verifier was called")
 	}
-	for _, expected := range []string{"selected  shared-config", "assume-role", "selected  source-profile", "STATUS   skipped"} {
+	for _, expected := range []string{"selected  shared-config", "2 AssumeRole hops", "selected  source-profile", "STATUS   skipped"} {
 		if !strings.Contains(output.String(), expected) {
 			t.Fatalf("output does not contain %q: %s", expected, output.String())
+		}
+	}
+	for _, secret := range []string{"example-role", "intermediate-role", "example-session", "example-account", "example.invalid"} {
+		if strings.Contains(output.String(), secret) {
+			t.Fatal("output exposed a fixture configuration value")
 		}
 	}
 }
