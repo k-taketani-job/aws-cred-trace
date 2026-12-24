@@ -32,28 +32,31 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Build release binaries
+      - name: Build and package release binaries
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/aws-cred-trace_windows_amd64.exe .
-          GOOS=windows GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/aws-cred-trace_windows_arm64.exe .
-          GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/aws-cred-trace_darwin_amd64 .
-          GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/aws-cred-trace_darwin_arm64 .
-          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/aws-cred-trace_linux_amd64 .
-          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/aws-cred-trace_linux_arm64 .
+          mkdir -p dist build-release
+          for platform in windows darwin linux; do
+            for architecture in amd64 arm64; do
+              export GOOS="$platform" GOARCH="$architecture"
+              binary="aws-cred-trace_${platform}_${architecture}"
+              if [[ "$platform" == windows ]]; then binary+=".exe"; fi
+              go build -mod=readonly -trimpath -ldflags="-s -w" -o "build-release/$binary" .
+              python3 scripts/package_release.py "build-release/$binary" "dist/${binary%.exe}.zip"
+            done
+          done
       - name: Generate and validate checksums
         shell: bash
         run: |
           set -euo pipefail
           binaries=(
-            aws-cred-trace_windows_amd64.exe
-            aws-cred-trace_windows_arm64.exe
-            aws-cred-trace_darwin_amd64
-            aws-cred-trace_darwin_arm64
-            aws-cred-trace_linux_amd64
-            aws-cred-trace_linux_arm64
+            aws-cred-trace_windows_amd64.zip
+            aws-cred-trace_windows_arm64.zip
+            aws-cred-trace_darwin_amd64.zip
+            aws-cred-trace_darwin_arm64.zip
+            aws-cred-trace_linux_amd64.zip
+            aws-cred-trace_linux_arm64.zip
           )
           for binary in "${binaries[@]}"; do
             test -f "dist/$binary"
@@ -73,7 +76,7 @@ jobs:
           compression-level: 0
 
   attest:
-    name: Attest release binaries
+    name: Attest release archives
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -89,20 +92,20 @@ jobs:
       - name: Generate artifact attestations
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.0.0
         with:
-          subject-path: dist/aws-cred-trace_*
-      - name: Verify every binary attestation
+          subject-path: dist/*.zip
+      - name: Verify every archive attestation
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           binaries=(
-            aws-cred-trace_windows_amd64.exe
-            aws-cred-trace_windows_arm64.exe
-            aws-cred-trace_darwin_amd64
-            aws-cred-trace_darwin_arm64
-            aws-cred-trace_linux_amd64
-            aws-cred-trace_linux_arm64
+            aws-cred-trace_windows_amd64.zip
+            aws-cred-trace_windows_arm64.zip
+            aws-cred-trace_darwin_amd64.zip
+            aws-cred-trace_darwin_arm64.zip
+            aws-cred-trace_linux_amd64.zip
+            aws-cred-trace_linux_arm64.zip
           )
           for binary in "${binaries[@]}"; do
             gh attestation verify "dist/$binary" --repo "$GITHUB_REPOSITORY"
