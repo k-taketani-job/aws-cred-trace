@@ -6,7 +6,10 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from package_release import create_archive, embedded_modules, license_sources, json_stream
+from package_release import (
+    create_archive, embedded_modules, license_sources, json_stream, required_license_files,
+    sha256, verify_required_licenses,
+)
 
 
 class LicensingTests(unittest.TestCase):
@@ -45,11 +48,39 @@ class LicensingTests(unittest.TestCase):
 
     def test_build_metadata(self):
         sample = "file: go1.26.12\n\tpath\texample.org/own\n\tmod\texample.org/own\t(devel)\n\tdep\texample.org/dep\tv1.0.0\th1:abc\n\tbuild\tGOOS=linux\n"
-        own, deps, settings = embedded_modules(sample)
+        own, deps, settings, go_version = embedded_modules(sample)
         self.assertEqual(own, "example.org/own")
         self.assertEqual(deps, {("example.org/dep", "v1.0.0")})
         self.assertEqual(settings["GOOS"], "linux")
+        self.assertEqual(go_version, "go1.26.12")
         self.assertEqual(list(json_stream('{"a":1}\n{"b":2}\n')), [{"a": 1}, {"b": 2}])
+
+    def test_reviewed_licenses_reject_missing_or_modified_files(self):
+        required = list(required_license_files("go1.26.12", {("example.org/dep", "v1.0.0")}, {
+            "go1.26.12": {"LICENSE": sha256(b"go")},
+            "example.org/dep@v1.0.0": {"NOTICE.txt": sha256(b"notice")},
+            "example.org/windows-only@v1.0.0": {"LICENSE": sha256(b"windows")},
+        }))
+        files = {
+            "third-party/go/LICENSE": b"go",
+            "third-party/go/src/runtime/LICENSE": b"subpackage license",
+            "third-party/example.org/dep@v1.0.0/NOTICE.txt": b"notice",
+        }
+        verify_required_licenses(files, required)
+        for path, _ in required:
+            with self.subTest(path=path):
+                missing = dict(files)
+                del missing[path]
+                with self.assertRaisesRegex(ValueError, "missing required license"):
+                    verify_required_licenses(missing, required)
+                with self.assertRaisesRegex(ValueError, "license digest mismatch"):
+                    verify_required_licenses({**files, path: b"changed"}, required)
+
+    def test_unreviewed_component_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unreviewed license inventory"):
+            list(required_license_files("go1.26.12", {("example.org/dep", "v2.0.0")}, {
+                "go1.26.12": {"LICENSE": sha256(b"go")},
+            }))
 
     def test_archive_contains_exact_binary_licenses_and_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:

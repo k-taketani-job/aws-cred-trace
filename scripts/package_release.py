@@ -9,6 +9,7 @@ import subprocess
 import zipfile
 
 LICENSE_FILE = re.compile(r"^(LICENSE|LICENCE|NOTICE|COPYING|COPYRIGHT|PATENTS)([._-].*)?$", re.I)
+LICENSE_REQUIREMENTS = Path(__file__).with_name("release-license-requirements.json")
 
 
 def command(*args):
@@ -93,7 +94,9 @@ def embedded_modules(build_info):
     modules = set()
     settings = {}
     own_module = None
-    for line in build_info.splitlines():
+    header, *lines = build_info.splitlines()
+    go_version = header.split()[-1]
+    for line in lines:
         fields = line.strip().split("\t")
         if fields[0] == "dep":
             modules.add((fields[1], fields[2]))
@@ -106,11 +109,34 @@ def embedded_modules(build_info):
             raise ValueError("replacement modules require a license review")
     if not own_module or not modules:
         raise ValueError("missing Go build module information")
-    return own_module, modules, settings
+    return own_module, modules, settings, go_version
 
 
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def required_license_files(go_version, linked, requirements):
+    """Apply the reviewed inventory to the binary's exact toolchain and modules."""
+    components = [(go_version, "third-party/go")]
+    components.extend(
+        (f"{name}@{version}", f"third-party/{name}@{version}")
+        for name, version in sorted(linked)
+    )
+    for component, prefix in components:
+        expected = requirements.get(component)
+        if not expected:
+            raise ValueError(f"unreviewed license inventory: {component}")
+        for path, digest in expected.items():
+            yield f"{prefix}/{path}", digest
+
+
+def verify_required_licenses(files, required):
+    for path, digest in required:
+        if path not in files:
+            raise ValueError(f"missing required license file: {path}")
+        if sha256(files[path]) != digest:
+            raise ValueError(f"required license digest mismatch: {path}")
 
 
 def create_archive(binary, output, files, build_info, linked):
@@ -150,18 +176,38 @@ def main():
     if os.environ.get("CGO_ENABLED") != "0" or not all(os.environ.get(key) for key in ("GOOS", "GOARCH")):
         raise ValueError("use the same explicit CGO_ENABLED=0, GOOS and GOARCH as the binary build")
     build_info = command("go", "version", "-m", str(args.binary))
-    own_module, linked, settings = embedded_modules(build_info)
+    own_module, linked, settings, go_version = embedded_modules(build_info)
     for key in ("GOOS", "GOARCH", "CGO_ENABLED"):
         if settings.get(key) != os.environ[key]:
             raise ValueError(f"binary build setting mismatch: {key}")
-    packages = json_stream(command("go", "list", "-mod=readonly", "-deps", "-json", "."))
+    packages = list(json_stream(command("go", "list", "-mod=readonly", "-deps", "-json", ".")))
     covered, files = license_sources(packages, Path(command("go", "env", "GOROOT").strip()).resolve(), own_module)
     if not linked <= covered:
         raise ValueError(f"missing linked module license coverage: {sorted(linked - covered)}")
-    if not any(path.startswith("third-party/go/") for path in files):
-        raise ValueError("missing Go runtime license")
+    requirements = json.loads(LICENSE_REQUIREMENTS.read_text(encoding="utf-8"))
+    add_reviewed_module_files(packages, linked, requirements, files)
+    verify_required_licenses(files, required_license_files(go_version, linked, requirements))
     create_archive(args.binary, args.output, files, build_info, linked)
     print(f"verified {args.output}: {len(linked)} linked modules, {len(files)} upstream license files")
+
+
+def add_reviewed_module_files(packages, linked, requirements, files):
+    """Include reviewed notices even when their subpackage is unused."""
+    for package in packages:
+        mod = package.get("Module")
+        if not mod or (mod["Path"], mod.get("Version")) not in linked:
+            continue
+        component = f"{mod['Path']}@{mod['Version']}"
+        root = Path(mod["Dir"]).resolve()
+        for relative in requirements.get(component, {}):
+            archive_path = f"third-party/{component}/{relative}"
+            if archive_path in files:
+                continue
+            path = root / relative
+            if not path.resolve().is_relative_to(root):
+                raise ValueError("license file outside its module")
+            if path.is_file():
+                files[archive_path] = path.read_bytes()
 
 
 if __name__ == "__main__":
