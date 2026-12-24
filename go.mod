@@ -1,6 +1,6 @@
 module github.com/k-taketani-job/aws-cred-trace
 
-go 1.25.13
+go 1.26.12
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.47.2
