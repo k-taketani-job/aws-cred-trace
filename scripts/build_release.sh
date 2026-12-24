@@ -7,7 +7,7 @@ archives=()
 for platform in windows darwin linux; do
   for architecture in amd64 arm64; do
     export GOOS="$platform" GOARCH="$architecture"
-    name="aws-cred-trace_${platform}_${architecture}"
+    name="cred-origin_${platform}_${architecture}"
     binary="$name"
     if [[ "$platform" == windows ]]; then binary+=".exe"; fi
     go build -mod=readonly -trimpath -ldflags="-s -w" -o "build-release/$binary" .

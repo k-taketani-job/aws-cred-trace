@@ -73,12 +73,12 @@ jobs:
         run: |
           set -euo pipefail
           binaries=(
-            aws-cred-trace_windows_amd64.zip
-            aws-cred-trace_windows_arm64.zip
-            aws-cred-trace_darwin_amd64.zip
-            aws-cred-trace_darwin_arm64.zip
-            aws-cred-trace_linux_amd64.zip
-            aws-cred-trace_linux_arm64.zip
+            cred-origin_windows_amd64.zip
+            cred-origin_windows_arm64.zip
+            cred-origin_darwin_amd64.zip
+            cred-origin_darwin_arm64.zip
+            cred-origin_linux_amd64.zip
+            cred-origin_linux_arm64.zip
           )
           for binary in "${binaries[@]}"; do
             gh attestation verify "dist/$binary" --repo "$GITHUB_REPOSITORY" \

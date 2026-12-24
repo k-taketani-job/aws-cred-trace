@@ -1,6 +1,6 @@
 # Architecture
 
-v0.1 is a single Go CLI binary. Components should remain small and concrete until more than one implementation is required.
+CredOrigin ships as a single Go CLI binary named `cred-origin`. Components should remain small and concrete until more than one implementation is required.
 
 ```text
 Cobra command

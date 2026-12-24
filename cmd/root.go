@@ -2,10 +2,10 @@ package cmd
 
 import "github.com/spf13/cobra"
 
-// NewRootCommand creates the root command for aws-cred-trace.
+// NewRootCommand creates the root command for CredOrigin.
 func NewRootCommand() *cobra.Command {
 	command := &cobra.Command{
-		Use:           "aws-cred-trace",
+		Use:           "cred-origin",
 		Short:         "Explain which AWS credentials are selected and why",
 		SilenceErrors: true,
 		SilenceUsage:  true,

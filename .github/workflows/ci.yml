@@ -28,6 +28,18 @@ jobs:
         run: go build ./...
       - name: Test
         run: go test ./...
+      - name: Check installed command
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="$(mktemp -d)"
+          if [[ "$(go env GOOS)" == windows ]]; then
+            export GOBIN="$(cygpath -m "$bin")"
+          else
+            export GOBIN="$bin"
+          fi
+          go install .
+          "$bin/cred-origin$(go env GOEXE)" --help | grep -F 'cred-origin [command]'
 
   quality:
     runs-on: ubuntu-latest
@@ -48,8 +60,8 @@ jobs:
           else
             work="$(mktemp -d)"
             export CGO_ENABLED=0 GOOS=linux GOARCH=amd64
-            go build -mod=readonly -trimpath -ldflags="-s -w" -o "$work/aws-cred-trace_linux_amd64" .
-            python3 scripts/package_release.py "$work/aws-cred-trace_linux_amd64" "$work/aws-cred-trace_linux_amd64.zip"
+            go build -mod=readonly -trimpath -ldflags="-s -w" -o "$work/cred-origin_linux_amd64" .
+            python3 scripts/package_release.py "$work/cred-origin_linux_amd64" "$work/cred-origin_linux_amd64.zip"
           fi
       - name: Store release packaging validation artifacts
         if: github.event_name == 'pull_request'

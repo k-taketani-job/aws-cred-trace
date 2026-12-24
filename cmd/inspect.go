@@ -7,9 +7,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
-	"github.com/k-taketani-job/aws-cred-trace/internal/analyze"
-	"github.com/k-taketani-job/aws-cred-trace/internal/credentials"
-	"github.com/k-taketani-job/aws-cred-trace/internal/identity"
+	"github.com/k-taketani-job/cred-origin/internal/analyze"
+	"github.com/k-taketani-job/cred-origin/internal/credentials"
+	"github.com/k-taketani-job/cred-origin/internal/identity"
 	"github.com/spf13/cobra"
 )
 

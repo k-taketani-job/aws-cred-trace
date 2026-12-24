@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/k-taketani-job/aws-cred-trace/cmd"
+	"github.com/k-taketani-job/cred-origin/cmd"
 )
 
 func main() {

@@ -13,6 +13,8 @@
 
 # Build and test artifacts
 /aws-cred-trace
+/cred-origin
+/build-release/
 /bin/
 /dist/
 *.exe

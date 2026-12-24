@@ -22,4 +22,7 @@ func TestRootCommandHelp(t *testing.T) {
 	if !strings.Contains(output.String(), "Explain which AWS credentials are selected and why") {
 		t.Fatalf("help output does not contain the command description: %q", output.String())
 	}
+	if !strings.Contains(output.String(), "cred-origin [command]") {
+		t.Fatalf("help output does not show the new command name: %q", output.String())
+	}
 }

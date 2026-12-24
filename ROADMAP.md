@@ -1,5 +1,7 @@
 # Roadmap
 
+CredOrigin continues the project previously called `aws-cred-trace`. See the [migration notes](README.md#migrating-from-aws-cred-trace) for installation changes.
+
 ## v0.1: Local static credential tracing
 
 - Read environment credentials and shared `config` / `credentials` files
