@@ -3,6 +3,7 @@ package analyze
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -376,7 +377,15 @@ func TestAnalyzeRejectsUnsupportedAssumeRoleConfigurations(t *testing.T) {
 		{name: "missing source definition", configBody: roleConfig("missing"), wantError: ErrInvalidAssumeRoleConfiguration},
 		{name: "self cycle", configBody: roleConfig("example"), wantError: ErrUnsupportedAssumeRoleChain},
 		{name: "multi-profile cycle", configBody: roleConfig("source") + "[profile source]\nrole_arn = nested-role\nsource_profile = example\n", wantError: ErrUnsupportedAssumeRoleChain},
-		{name: "nested role", configBody: roleConfig("source") + "[profile source]\nrole_arn = nested-role\nsource_profile = base\n" + staticConfig("base"), wantError: ErrUnsupportedAssumeRoleChain},
+		{name: "cycle through retained SDK section", configBody: roleConfig("services auxiliary") + "[services auxiliary]\nrole_arn = nested-role\nsource_profile = example\n", wantError: ErrUnsupportedAssumeRoleChain},
+		{name: "six hops through retained SDK section", configBody: roleConfig("services auxiliary") +
+			"[services auxiliary]\nrole_arn = nested-role\nsource_profile = two\n" +
+			"[profile two]\nrole_arn = nested-role\nsource_profile = three\n" +
+			"[profile three]\nrole_arn = nested-role\nsource_profile = four\n" +
+			"[profile four]\nrole_arn = nested-role\nsource_profile = five\n" +
+			"[profile five]\nrole_arn = nested-role\nsource_profile = base\n" +
+			staticConfig("base"), wantError: ErrUnsupportedAssumeRoleChain},
+		{name: "missing nested source", configBody: roleConfig("source") + "[profile source]\nrole_arn = nested-role\nsource_profile = base\n", wantError: ErrInvalidAssumeRoleConfiguration},
 	}
 
 	for _, test := range tests {
@@ -390,6 +399,64 @@ func TestAnalyzeRejectsUnsupportedAssumeRoleConfigurations(t *testing.T) {
 			})
 			if !errors.Is(err, test.wantError) {
 				t.Fatalf("error = %v, want %v", err, test.wantError)
+			}
+		})
+	}
+}
+
+func TestMultiHopAssumeRoleLimits(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		hops     int
+		duration string
+		legacy   bool
+		shadow   bool
+		want     error
+	}{
+		{name: "five hops", hops: 5},
+		{name: "six hops", hops: 6, want: ErrUnsupportedAssumeRoleChain},
+		{name: "shadowed six hops", hops: 6, shadow: true},
+		{name: "terminal legacy SSO", hops: 2, legacy: true},
+		{name: "one hour accepted", hops: 2, duration: "3600"},
+		{name: "long chained duration", hops: 2, duration: "3601", want: ErrChainedRoleDuration},
+		{name: "one-hop duration unchanged", hops: 1, duration: "3601"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var body strings.Builder
+			for i := range tc.hops {
+				fmt.Fprintf(&body, "[profile hop%d]\nROLE_ARN = private-role\nSOURCE_PROFILE : 'hop%d' ; comment\n", i, i+1)
+				if i == 0 && tc.duration != "" {
+					fmt.Fprintf(&body, "duration_seconds = %s\n", tc.duration)
+				}
+			}
+			terminal := fmt.Sprintf("hop%d", tc.hops)
+			if tc.legacy {
+				fmt.Fprintf(&body, "[profile %s]\nsso_start_url = https://example.invalid/start\nsso_region = us-east-1\nsso_role_name = private-role\nsso_account_id = 000000000000\n", terminal)
+			} else {
+				body.WriteString(staticConfig(terminal))
+			}
+			body.WriteString("[profile unrelated]\nrole_arn = unrelated-role\nsource_profile = unrelated\n")
+			config, creds := writeSharedFiles(t, body.String(), "")
+			env := map[string]string{"AWS_PROFILE": "hop0"}
+			if tc.shadow {
+				env = completeEnvironment("hop0")
+			}
+			result, err := Analyze(t.Context(), Options{Environment: env, ConfigPath: config, CredentialsPath: creds})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("Analyze = %v, want %v", err, tc.want)
+			}
+			if tc.want != nil || tc.shadow {
+				if result.RoleChain != nil {
+					t.Fatal("rejected or shadowed chain was retained")
+				}
+				return
+			}
+			if result.RoleChain == nil || len(result.RoleChain.Hops) != tc.hops {
+				t.Fatal("analysis did not retain the expected chain")
+			}
+			if output := Format(result); strings.Contains(output, "private-role") || strings.Contains(output, terminal) {
+				t.Fatal("analysis exposed a fixture configuration value")
 			}
 		})
 	}

@@ -4,10 +4,17 @@ package credentials
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials/ssocreds"
+	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/feature/ec2/imds"
+	"github.com/aws/aws-sdk-go-v2/service/sso"
+	"github.com/aws/aws-sdk-go-v2/service/ssooidc"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/k-taketani-job/cred-origin/internal/analyze"
 )
 
@@ -38,7 +45,13 @@ func providerWithLoader(
 		return nil, ErrUnavailable
 	}
 
-	if selected.Type == "sso" || selected.Type == "assume-role" {
+	if selected.Type == "assume-role" {
+		if result.RoleChain == nil {
+			return nil, ErrUnavailable
+		}
+		return chainProvider(result, nil)
+	}
+	if selected.Type == "sso" {
 		cfg, err := load(
 			ctx,
 			awsconfig.WithSharedConfigProfile(result.Profile),
@@ -113,9 +126,67 @@ type safeSDKProvider struct {
 	providerType string
 }
 
+// Compose SDK providers from the analyzed snapshot. Reloading the profile here
+// would allow a changed shared file to select a different provider.
+func chainProvider(result analyze.Result, client aws.HTTPClient) (aws.CredentialsProvider, error) {
+	chain := result.RoleChain
+	config := aws.Config{
+		Region:     result.Region,
+		HTTPClient: client,
+		Retryer: func() aws.Retryer {
+			return retry.NewStandard(func(o *retry.StandardOptions) { o.MaxAttempts = 2 })
+		},
+	}
+	terminal := chain.Terminal
+	if keys := terminal.Credentials; keys.HasKeys() {
+		config.Credentials = aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
+			return keys, nil
+		})
+	} else {
+		ssoConfig := config
+		ssoConfig.Region = terminal.SSORegion
+		var options []func(*ssocreds.Options)
+		if session := terminal.SSOSession; session != nil {
+			ssoConfig.Region = session.SSORegion
+			path, err := ssocreds.StandardCachedTokenFilepath(session.Name)
+			if err != nil {
+				return nil, ErrSSOSessionUnavailable
+			}
+			tokens := ssocreds.NewSSOTokenProvider(ssooidc.NewFromConfig(ssoConfig), path)
+			options = append(options, func(o *ssocreds.Options) {
+				o.SSOTokenProvider = tokens
+				o.CachedTokenFilepath = path
+			})
+		}
+		if ssoConfig.Region == "" {
+			return nil, ErrSSOSessionUnavailable
+		}
+		provider := ssocreds.New(sso.NewFromConfig(ssoConfig), terminal.SSOAccountID, terminal.SSORoleName, terminal.SSOStartURL, options...)
+		config.Credentials = aws.NewCredentialsCache(safeSDKProvider{provider: provider, providerType: "sso"})
+	}
+	for i := len(chain.Hops) - 1; i >= 0; i-- {
+		role := chain.Hops[i]
+		provider := stscreds.NewAssumeRoleProvider(sts.NewFromConfig(config), role.RoleARN, func(o *stscreds.AssumeRoleOptions) {
+			o.RoleSessionName = role.RoleSessionName
+			if role.ExternalID != "" {
+				o.ExternalID = aws.String(role.ExternalID)
+			}
+			// Match the pinned SDK's shared-profile duration handling.
+			if role.RoleDurationSeconds != nil && *role.RoleDurationSeconds/time.Minute > 15 {
+				o.Duration = *role.RoleDurationSeconds
+			}
+		})
+		config.Credentials = aws.NewCredentialsCache(safeSDKProvider{provider: provider, providerType: "assume-role"})
+	}
+	return config.Credentials, nil
+}
+
 func (provider safeSDKProvider) Retrieve(ctx context.Context) (aws.Credentials, error) {
 	credentials, err := provider.provider.Retrieve(ctx)
 	if err != nil {
+		if errors.Is(err, ErrSSOSessionUnavailable) {
+			return aws.Credentials{}, ErrSSOSessionUnavailable
+		}
 		if provider.providerType == "assume-role" {
 			return aws.Credentials{}, ErrAssumeRoleUnavailable
 		}

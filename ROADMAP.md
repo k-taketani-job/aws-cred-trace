@@ -27,9 +27,14 @@ CredOrigin continues the project previously called `aws-cred-trace`. See the [mi
 - Reject nested or cyclic role chains and unsupported providers safely
 - Preserve the strict offline guarantees of `--no-sts`
 
+## v0.4.0: Bounded AssumeRole chains
+
+- Trace up to five AssumeRole hops using `source_profile` with static or SSO credentials as the initial source
+- Reject cycles and over-limit chains during local analysis
+- Preserve existing credential precedence and strict offline behavior
+
 ## Later provider expansion
 
-- Evaluate bounded nested AssumeRole chains
 - Diagnose `credential_process` safely
 - Add Web Identity, ECS, and EC2 Instance Metadata analysis
 

@@ -14,7 +14,7 @@ CredOrigin is an independent open-source project and is not affiliated with or e
 
 The latest published version is [v0.3.0](https://github.com/k-taketani-job/aws-cred-trace/releases/tag/v0.3.0), released under the former `aws-cred-trace` name.
 
-Version 0.3.0 adds one-hop AssumeRole profiles using `role_arn` and a direct `source_profile` backed by static or IAM Identity Center / SSO credentials. Nested role chains and full `credential_process` support remain deferred.
+Version 0.3.0 adds one-hop AssumeRole profiles. The unreleased v0.4.0 adds chains of up to five `role_arn`/`source_profile` hops, backed by static or IAM Identity Center / SSO credentials.
 
 ## Supported platforms
 
@@ -87,7 +87,7 @@ REASON   STS verification disabled
 
 Credential values, profile names, and secret material are never printed. When STS verification is enabled, only the effective Account ID and ARN are added to the output. See [SPEC.md](SPEC.md).
 
-For a supported AssumeRole profile, analysis reports the selected `assume-role` entry and a separate `source-profile` entry describing whether the direct source resolves through static or SSO credentials. The AWS SDK for Go v2 performs role assumption only when STS verification is enabled. `--no-sts` remains strictly offline and does not retrieve source credentials or call AssumeRole.
+Analysis reports a selected `assume-role` entry and a separate `source-profile` entry for the static or SSO source. Multi-hop output shows the number of AssumeRole calls needed. `--no-sts` only reads local configuration and skips credential retrieval, token refresh, and network calls.
 
 ## References
 
