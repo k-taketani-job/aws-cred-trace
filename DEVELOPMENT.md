@@ -2,8 +2,7 @@
 
 ## Prerequisites
 
-- Go 1.25.13 or later for build and test
-- Go 1.26.8 or later for the complete quality-tool suite
+- Go 1.26.12 or later for build, test, and the complete quality-tool suite. Keep the release toolchain on a supported security patch; see the [Go release history](https://go.dev/doc/devel/release).
 - Git
 
 Install the pinned quality tools:
