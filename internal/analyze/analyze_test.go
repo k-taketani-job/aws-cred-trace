@@ -377,6 +377,14 @@ func TestAnalyzeRejectsUnsupportedAssumeRoleConfigurations(t *testing.T) {
 		{name: "missing source definition", configBody: roleConfig("missing"), wantError: ErrInvalidAssumeRoleConfiguration},
 		{name: "self cycle", configBody: roleConfig("example"), wantError: ErrUnsupportedAssumeRoleChain},
 		{name: "multi-profile cycle", configBody: roleConfig("source") + "[profile source]\nrole_arn = nested-role\nsource_profile = example\n", wantError: ErrUnsupportedAssumeRoleChain},
+		{name: "cycle through retained SDK section", configBody: roleConfig("services auxiliary") + "[services auxiliary]\nrole_arn = nested-role\nsource_profile = example\n", wantError: ErrUnsupportedAssumeRoleChain},
+		{name: "six hops through retained SDK section", configBody: roleConfig("services auxiliary") +
+			"[services auxiliary]\nrole_arn = nested-role\nsource_profile = two\n" +
+			"[profile two]\nrole_arn = nested-role\nsource_profile = three\n" +
+			"[profile three]\nrole_arn = nested-role\nsource_profile = four\n" +
+			"[profile four]\nrole_arn = nested-role\nsource_profile = five\n" +
+			"[profile five]\nrole_arn = nested-role\nsource_profile = base\n" +
+			staticConfig("base"), wantError: ErrUnsupportedAssumeRoleChain},
 		{name: "missing nested source", configBody: roleConfig("source") + "[profile source]\nrole_arn = nested-role\nsource_profile = base\n", wantError: ErrInvalidAssumeRoleConfiguration},
 	}
 

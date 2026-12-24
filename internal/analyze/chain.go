@@ -97,7 +97,10 @@ func profileEdges(path string, config bool) (map[string]map[string]string, error
 		profile, prefixed := strings.CutPrefix(name, "profile ")
 		if config && prefixed {
 			profiles[profile] = fields
-		} else if !prefixed && (!config || strings.EqualFold(name, "default")) {
+		} else if !prefixed && (!config || strings.EqualFold(name, "default") ||
+			strings.HasPrefix(name, "services ") || strings.HasPrefix(name, "sso-session ")) {
+			// The SDK keeps these sections and can resolve a source_profile
+			// directly by section name.
 			if _, overridden := sections["profile "+name]; !config || !overridden {
 				profiles[name] = fields
 			}
