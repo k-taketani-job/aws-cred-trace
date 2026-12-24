@@ -20,7 +20,7 @@ Version 0.3.0 adds one-hop AssumeRole profiles using `role_arn` and a direct `so
 
 ## Installation
 
-Download the binary for your platform from [GitHub Releases](https://github.com/k-taketani-job/aws-cred-trace/releases), then run it directly:
+Download your platform's release from [GitHub Releases](https://github.com/k-taketani-job/aws-cred-trace/releases). Starting with the next release after v0.3.0, download its platform ZIP and extract the entire archive (binary, license notices, and build information together). v0.3.0 has standalone binary assets; see [release license information](RELEASE-LICENSES.md) for the legacy packaging limitation. Run the extracted binary:
 
 ```powershell
 .\aws-cred-trace_windows_amd64.exe inspect --no-sts
@@ -42,9 +42,9 @@ Alternatively, install with Go:
 go install github.com/k-taketani-job/aws-cred-trace@latest
 ```
 
-Each release includes `checksums.txt`. Verify the downloaded binary with `Get-FileHash` on Windows, `shasum -a 256 -c checksums.txt` on macOS, or `sha256sum -c checksums.txt` on Linux.
+Each release includes `checksums.txt`. Verify the downloaded archive (or v0.3.0 standalone binary) with `Get-FileHash` on Windows, `shasum -a 256 -c checksums.txt` on macOS, or `sha256sum -c checksums.txt` on Linux.
 
-Release binaries also include GitHub Artifact Attestations. Verify provenance with GitHub CLI:
+Release artifacts also have GitHub Artifact Attestations. Verify the ZIP itself (or the v0.3.0 standalone binary) with GitHub CLI:
 
 ```console
 gh attestation verify <artifact> --repo k-taketani-job/aws-cred-trace
@@ -89,4 +89,4 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for local setup, validation commands, and c
 
 ## License
 
-MIT
+[MIT](LICENSE) for project-owned code. Third-party code retains its own license terms. See [release license information](RELEASE-LICENSES.md).

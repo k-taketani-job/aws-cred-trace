@@ -39,6 +39,27 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - name: Check release license packaging
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts -p 'test_package_release.py'
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            bash scripts/build_release.sh
+          else
+            work="$(mktemp -d)"
+            export CGO_ENABLED=0 GOOS=linux GOARCH=amd64
+            go build -mod=readonly -trimpath -ldflags="-s -w" -o "$work/aws-cred-trace_linux_amd64" .
+            python3 scripts/package_release.py "$work/aws-cred-trace_linux_amd64" "$work/aws-cred-trace_linux_amd64.zip"
+          fi
+      - name: Store release packaging validation artifacts
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-packaging-validation
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
       - name: Install quality tools
         run: |
           go install honnef.co/go/tools/cmd/staticcheck@v0.7.0

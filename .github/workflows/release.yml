@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      tag-commit: ${{ steps.tag.outputs.commit }}
     env:
       CGO_ENABLED: "0"
     steps:
@@ -21,49 +23,22 @@ jobs:
         with:
           fetch-depth: 0
       - name: Verify tag target is reachable from main
+        id: tag
         shell: bash
         run: |
           set -euo pipefail
           git fetch --no-tags origin main:refs/remotes/origin/main
           tag_commit="$(git rev-list -n 1 "$GITHUB_REF")"
           git merge-base --is-ancestor "$tag_commit" origin/main
+          echo "commit=$tag_commit" >> "$GITHUB_OUTPUT"
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
-      - name: Build release binaries
+      - name: Build and package release binaries
         shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/aws-cred-trace_windows_amd64.exe .
-          GOOS=windows GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/aws-cred-trace_windows_arm64.exe .
-          GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/aws-cred-trace_darwin_amd64 .
-          GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/aws-cred-trace_darwin_arm64 .
-          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/aws-cred-trace_linux_amd64 .
-          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/aws-cred-trace_linux_arm64 .
-      - name: Generate and validate checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-          binaries=(
-            aws-cred-trace_windows_amd64.exe
-            aws-cred-trace_windows_arm64.exe
-            aws-cred-trace_darwin_amd64
-            aws-cred-trace_darwin_arm64
-            aws-cred-trace_linux_amd64
-            aws-cred-trace_linux_arm64
-          )
-          for binary in "${binaries[@]}"; do
-            test -f "dist/$binary"
-          done
-          (
-            cd dist
-            sha256sum "${binaries[@]}" > checksums.txt
-          )
-          test "$(wc -l < dist/checksums.txt)" -eq "${#binaries[@]}"
-          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 7
+        run: bash scripts/build_release.sh
       - name: Store release artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -73,7 +48,7 @@ jobs:
           compression-level: 0
 
   attest:
-    name: Attest release binaries
+    name: Attest release archives
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -89,23 +64,26 @@ jobs:
       - name: Generate artifact attestations
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.0.0
         with:
-          subject-path: dist/aws-cred-trace_*
-      - name: Verify every binary attestation
+          subject-path: dist/*.zip
+      - name: Verify every archive attestation
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG_COMMIT: ${{ needs.build.outputs.tag-commit }}
         run: |
           set -euo pipefail
           binaries=(
-            aws-cred-trace_windows_amd64.exe
-            aws-cred-trace_windows_arm64.exe
-            aws-cred-trace_darwin_amd64
-            aws-cred-trace_darwin_arm64
-            aws-cred-trace_linux_amd64
-            aws-cred-trace_linux_arm64
+            aws-cred-trace_windows_amd64.zip
+            aws-cred-trace_windows_arm64.zip
+            aws-cred-trace_darwin_amd64.zip
+            aws-cred-trace_darwin_arm64.zip
+            aws-cred-trace_linux_amd64.zip
+            aws-cred-trace_linux_arm64.zip
           )
           for binary in "${binaries[@]}"; do
-            gh attestation verify "dist/$binary" --repo "$GITHUB_REPOSITORY"
+            gh attestation verify "dist/$binary" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$TAG_COMMIT"
           done
 
   publish:
@@ -120,6 +98,9 @@ jobs:
         with:
           name: release-assets
           path: dist
+      - name: Validate downloaded checksums
+        working-directory: dist
+        run: sha256sum --strict -c checksums.txt
       - name: Publish release artifacts
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
